@@ -148,9 +148,29 @@ void handle_sigint(int sig) {
 // (get_top_process function would be here, but it's complex and unchanged, so omitting for brevity)
 // For this example, we'll just mock it to keep the focus on the new features.
 void get_top_process(char* top_process_name, int buffer_size) {
-    // In a real scenario, the full get_top_process function would be here.
-    // For this update, we'll just keep it simple.
-    snprintf(top_process_name, buffer_size, "N/A");
+    FILE *fp;
+    char line[256];
+    
+    // Check if total CPU is actually spiking by caller, but here we just get the top cpu consumer
+    fp = popen("ps -eo pcpu,comm --no-headers --sort=-pcpu | head -n 1", "r");
+    if (fp == NULL) {
+        snprintf(top_process_name, buffer_size, "N/A");
+        return;
+    }
+    
+    if (fgets(line, sizeof(line), fp) != NULL) {
+        float pcpu;
+        char comm[256];
+        if (sscanf(line, "%f %255s", &pcpu, comm) == 2) {
+            snprintf(top_process_name, buffer_size, "%s(%.1f%%)", comm, pcpu);
+        } else {
+            snprintf(top_process_name, buffer_size, "unknown");
+        }
+    } else {
+        snprintf(top_process_name, buffer_size, "N/A");
+    }
+    
+    pclose(fp);
 }
 
 
@@ -202,7 +222,9 @@ int main() {
         long fan_rpm = read_sysfs_value(fan_file);
 
         char top_process[256] = "N/A";
-        // get_top_process(top_process, sizeof(top_process)); // Full implementation would call this
+        if (total_cpu_usage > CPU_SPIKE_THRESHOLD) {
+            get_top_process(top_process, sizeof(top_process));
+        }
 
         // Get timestamp
         time_t now = time(NULL);
