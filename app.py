@@ -69,8 +69,8 @@ def update_graph_live(n):
     fig_temp_fan.update_layout(
         plot_bgcolor='#3c3c3c', paper_bgcolor='#1e1e1e', font_color='white',
         title='Thermal & Cooling Overlay', 
-        yaxis=dict(title='Temperature (°C)', titlefont=dict(color='magenta'), tickfont=dict(color='magenta')),
-        yaxis2=dict(title='Fan Speed (RPM)', titlefont=dict(color='cyan'), tickfont=dict(color='cyan'), overlaying='y', side='right'),
+        yaxis=dict(title='Temperature (°C)', title_font=dict(color='magenta'), tickfont=dict(color='magenta')),
+        yaxis2=dict(title='Fan Speed (RPM)', title_font=dict(color='cyan'), tickfont=dict(color='cyan'), overlaying='y', side='right'),
         margin=dict(l=40, r=40, t=40, b=40)
     )
 
@@ -100,4 +100,4 @@ def update_graph_live(n):
     return fig_cpu, fig_temp_fan, live_text, table_header + table_rows, alert_style, alert_text
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(debug=True, port=8050)
