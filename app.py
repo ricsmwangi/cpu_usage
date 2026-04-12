@@ -4,9 +4,10 @@ from dash.dependencies import Input, Output
 import plotly.graph_objs as go
 import pandas as pd
 from datetime import datetime
+import os
 
 app = dash.Dash(__name__, external_stylesheets=['https://codepen.io/chriddyp/pen/bWLwgP.css'])
-app.title = "Ollama Resource Monitor"
+app.title = "Ollama Advanced Resource Monitor"
 
 app.layout = html.Div(style={'backgroundColor': '#1e1e1e', 'color': 'white'}, children=[
     html.Div(id='alert-banner', style={'display': 'none'}),
@@ -20,7 +21,7 @@ app.layout = html.Div(style={'backgroundColor': '#1e1e1e', 'color': 'white'}, ch
     
     dcc.Interval(id='interval-component', interval=2*1000, n_intervals=0),
     html.Div(style={'padding': '20px'}, children=[
-        html.H3('Event Log (Top Processes)'),
+        html.H3('Event Log (Top Processes During Spikes)'),
         html.Table(id='event-log-table', style={'width': '100%'})
     ])
 ])
@@ -39,8 +40,8 @@ def update_graph_live(n):
         df = pd.read_csv('ollama_monitor_log.txt', on_bad_lines='skip')
         df['Timestamp'] = pd.to_datetime(df['Timestamp'], errors='coerce')
         df.dropna(subset=['Timestamp'], inplace=True)
-    except Exception:
-        return go.Figure(), go.Figure(), "Waiting for data...", [], {'display': 'none'}, ""
+    except Exception as e:
+        return go.Figure(), go.Figure(), f"Waiting for data... ({e})", [], {'display': 'none'}, ""
 
     if df.empty:
         return go.Figure(), go.Figure(), "Waiting for data...", [], {'display': 'none'}, ""
@@ -84,12 +85,17 @@ def update_graph_live(n):
         alert_text = f"🚨 WARNING: High Temperature Detected ({temp_val}°C) 🚨"
 
     # Event table for spikes
-    spike_events = df.dropna(subset=['Top_Process'])
     table_header = [html.Tr([html.Th('Timestamp'), html.Th('CPU Total (%)'), html.Th('Top Process')])]
-    
-    table_rows = [html.Tr([html.Td(row['Timestamp'].strftime('%Y-%m-%d %H:%M:%S')),
-                           html.Td(str(row.get('CPU_Total', ''))),
-                           html.Td(str(row['Top_Process']))]) for _, row in spike_events.tail(10).iterrows()]
+    table_rows = []
+    if 'Top_Process' in df.columns:
+        spike_events = df.dropna(subset=['Top_Process'])
+        valid_spikes = spike_events[spike_events['Top_Process'].astype(str) != 'N/A']
+        table_rows = [html.Tr([html.Td(row['Timestamp'].strftime('%Y-%m-%d %H:%M:%S')),
+                               html.Td(str(row.get('CPU_Total', ''))),
+                               html.Td(str(row['Top_Process']))]) for _, row in valid_spikes.tail(10).iterrows()]
+
+    if not table_rows:
+        table_rows = [html.Tr([html.Td('No spikes recorded.', colSpan=3, style={'textAlign': 'center'})])]
 
     return fig_cpu, fig_temp_fan, live_text, table_header + table_rows, alert_style, alert_text
 
