@@ -1,37 +1,33 @@
-# System Resource Monitor
+# Real-Time System Monitor
 
-A comprehensive resource monitoring solution for tracking CPU usage and temperature during System model inference. This project includes a lightweight C-based monitor and Python-based visualization tools.
+A comprehensive resource monitoring solution for tracking CPU usage, multi-core breakdown, fan RPM, and temperature. This project includes a lightweight C-based monitor and Python-based visualization tools.
 
 ## Components
 
-### 1. C Monitor (`ollama_monitor.c`)
-
-A terminal-based system monitor written in C that:
-- Monitors overall CPU usage percentage
-- Reads CPU temperature from system hardware sensors
-- Dynamically finds the correct temperature sensor file
+### 1. C Monitor (`real_time_monitor.c`)
+A terminal-based system backend monitor written in C that:
+- Monitors overall and per-core CPU usage percentages
+- Reads CPU temperature and Fan RPM from system hardware sensors
+- Dynamically finds the correct hwmon sensor files
 - Identifies top CPU-consuming processes during spikes (>50%)
-- Logs data to CSV format for later analysis
+- Logs data to CSV format (`system_monitor_log.txt`) for real-time analysis
 
 ### 2. Real-time Dashboard (`app.py`)
-
 A [Plotly Dash](https://plotly.com/dash/) web application providing:
-- Real-time CPU usage and temperature graphs
-- Live text updates with latest readings
+- Real-time multi-core breakdown in a stacked area chart
+- Dual-axis graph overlaying Temperature and Fan RPM over time
 - Event log showing CPU spikes with responsible processes
+- Red UI alert banners when CPU temperature exceeds 80°C
 - Dark-themed UI for comfortable viewing
 
 ### 3. Matplotlib Plotter (`real_time_plot.py`)
-
 A desktop visualization tool using Matplotlib with:
 - Animated real-time plots
 - Checkbox controls to toggle CPU/temp visibility
-- Automatic screenshot saving on close
 
 ## Prerequisites
 
 ### System Dependencies
-
 ```bash
 # Arch Linux
 sudo pacman -S lm_sensors gcc python python-pip
@@ -44,101 +40,56 @@ sudo sensors-detect
 ```
 
 ### Python Dependencies
-
 Create a virtual environment and install packages:
-
 ```bash
 python -m venv venv
-source venv/bin/activate  # On Linux/Mac
-# venv\Scripts\activate   # On Windows
+source venv/bin/activate
 pip install -r requirements.txt
 ```
 
 ## Quick Start
 
 ### Step 1: Compile the C Monitor
-
 ```bash
-gcc -o ollama_monitor ollama_monitor.c
+gcc -o real_time_monitor real_time_monitor.c
 ```
 
 ### Step 2: Run the Monitor
-
 ```bash
-./ollama_monitor
+./real_time_monitor
 ```
+The monitor will display real-time readings in the terminal and append data to `system_monitor_log.txt` every 2 seconds.
 
-The monitor will:
-- Display real-time readings in the terminal
-- Append data to `ollama_monitor_log.txt` every 2 seconds
-- Run until you press `Ctrl+C`
-
-### Step 3: View the Data
-
-**Option A: Web Dashboard (Recommended)**
-
+### Step 3: View the Dashboard (Web UI)
+In a new terminal (with your virtual environment activated):
 ```bash
 python app.py
 ```
-
 Open your browser to `http://127.0.0.1:8050`
 
-**Option B: Matplotlib Desktop App**
-
-```bash
-python real_time_plot.py
-```
-
 ## Project Structure
-
 ```
-ollama_monitor/
-├── ollama_monitor.c      # C source code for the monitor
-├── ollama_monitor        # Compiled binary (gitignored)
-├── app.py                # Dash web dashboard
-├── real_time_plot.py     # Matplotlib desktop visualizer
-├── requirements.txt      # Python dependencies
-├── README.md             # This file
-├── .gitignore            # Git ignore rules
-└── ollama_monitor_log.txt # Runtime log data (gitignored)
-```
-
-## Log File Format
-
-The monitor generates a CSV file with the following columns:
-
-| Column | Description |
-|--------|-------------|
-| Timestamp | Date and time of reading |
-| CPU Usage (%) | Percentage of CPU used |
-| CPU Temp (C) | CPU temperature in Celsius |
-| Top Process | Process name when CPU > 50% |
-
-Example:
-```csv
-Timestamp,CPU Usage (%),CPU Temp (C),Top Process
-2026-04-12 10:37:20,57.77,54.00,ollama(1234)
+real_time_monitor/
+├── real_time_monitor.c    # C source code for the monitor
+├── real_time_monitor      # Compiled binary
+├── app.py                 # Dash web dashboard
+├── real_time_plot.py      # Matplotlib desktop visualizer
+├── requirements.txt       # Python dependencies
+├── README.md              # This file
+├── .gitignore             # Git ignore rules
+└── system_monitor_log.txt # Runtime log data
 ```
 
 ## Configuration
-
-You can modify the following constants in `ollama_monitor.c`:
-
+You can modify the following constants directly in `real_time_monitor.c`:
 ```c
 #define CPU_SPIKE_THRESHOLD 50.0  // Trigger process tracking above this %
+#define MAX_CORES 128             // Max number of CPU cores to track
 ```
 
-The monitoring interval is set to 2 seconds (line 220).
-
 ## Troubleshooting
-
 | Issue | Solution |
 |-------|----------|
 | "Could not find a CPU temperature file" | Ensure `lm_sensors` is installed and run `sudo sensors-detect` |
 | Temperature shows "N/A" | Check sensor configuration or file permissions |
-| "Failed to open log file" | Verify write permissions in the current directory |
-| Dash app not loading | Check that `ollama_monitor_log.txt` exists and has data |
-
-## License
-
-This project is provided as-is for educational and monitoring purposes.
+| Dash app not loading | Check that `system_monitor_log.txt` exists and has data |
