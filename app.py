@@ -43,36 +43,46 @@ app.layout = html.Div(style={'backgroundColor': '#1e1e1e', 'color': 'white'}, ch
 )
 def update_graph_live(n):
     try:
-        # Define column names to handle files with or without the last column
-        col_names = ['Timestamp', 'CPU Usage (%)', 'CPU Temp (°C)', 'Top Process']
-        
-        # Read the CSV, explicitly providing column names and skipping header rows.
-        # This is much more robust to malformed lines or old log formats.
-        df = pd.read_csv(
-            'ollama_monitor_log.txt', 
-            names=col_names, 
-            header=None, 
-            comment='-', # Treat lines starting with '-' (like '--- NEW SESSION ---') as comments
-            skipinitialspace=True
-        )
+        # Read the CSV file manually to handle malformed lines with commas in process names
+        data = []
+        with open('ollama_monitor_log.txt', 'r') as f:
+            for line in f:
+                line = line.strip()
+                # Skip empty lines, comments, and header lines
+                if not line or line.startswith('-') or line.startswith('Timestamp'):
+                    continue
+                # Split only on first 3 commas to handle commas in process name
+                parts = line.split(',', 3)
+                if len(parts) >= 3:
+                    timestamp = parts[0]
+                    cpu_usage = parts[1]
+                    cpu_temp = parts[2]
+                    top_process = parts[3] if len(parts) > 3 else 'N/A'
+                    data.append({
+                        'Timestamp': timestamp,
+                        'CPU Usage (%)': cpu_usage,
+                        'CPU Temp (°C)': cpu_temp,
+                        'Top Process': top_process
+                    })
+
+        df = pd.DataFrame(data)
+
+        if df.empty:
+            return {}, {}, "Log file is empty. Waiting for data...", []
 
         # Data cleaning
         df['Timestamp'] = pd.to_datetime(df['Timestamp'], errors='coerce')
         df.dropna(subset=['Timestamp'], inplace=True)
         df['CPU Temp (°C)'] = pd.to_numeric(df['CPU Temp (°C)'], errors='coerce')
         df['CPU Usage (%)'] = pd.to_numeric(df['CPU Usage (%)'], errors='coerce')
-
-        # Ensure 'Top Process' column exists, fill with 'N/A' if not
-        if 'Top Process' not in df.columns:
-            df['Top Process'] = 'N/A'
         df['Top Process'].fillna('N/A', inplace=True)
 
 
-    except (FileNotFoundError, pd.errors.EmptyDataError):
-        return {}, {}, "Log file not found or is empty. Waiting for data...", []
+    except FileNotFoundError:
+        return {}, {}, "Log file not found. Waiting for data...", []
     except Exception as e:
         print(f"Error during data processing: {e}")
-        return {}, {}, "An error occurred while processing the log file.", []
+        return {}, {}, f"An error occurred: {str(e)}", []
 
 
     # --- Create Figures ---
