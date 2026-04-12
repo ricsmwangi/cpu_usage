@@ -9,11 +9,15 @@ app = dash.Dash(__name__, external_stylesheets=['https://codepen.io/chriddyp/pen
 app.title = "Ollama Resource Monitor"
 
 app.layout = html.Div(style={'backgroundColor': '#1e1e1e', 'color': 'white'}, children=[
-    html.Div(id='alert-banner', style={'padding': '15px', 'textAlign': 'center', 'fontWeight': 'bold', 'fontSize': '20px', 'display': 'none'}),
+    html.Div(id='alert-banner', style={'display': 'none'}),
     html.H1('Ollama Real-Time Advanced Monitor', style={'textAlign': 'center', 'padding': '20px'}),
     html.Div(id='live-update-text', style={'textAlign': 'center', 'padding': '10px'}),
-    dcc.Graph(id='live-update-graph-cpu'),
-    dcc.Graph(id='live-update-graph-temp-fan'),
+    
+    html.Div([
+        dcc.Graph(id='live-update-graph-cpu'),
+        dcc.Graph(id='live-update-graph-temp-fan'),
+    ], style={'padding': '20px'}),
+    
     dcc.Interval(id='interval-component', interval=2*1000, n_intervals=0),
     html.Div(style={'padding': '20px'}, children=[
         html.H3('Event Log (Top Processes)'),
@@ -43,6 +47,7 @@ def update_graph_live(n):
 
     core_cols = [c for c in df.columns if c.startswith('CPU') and c[-1].isdigit()]
     
+    # 1. Multi-core Breakdown (Stacked Area Chart)
     fig_cpu = go.Figure()
     for col in core_cols:
         fig_cpu.add_trace(go.Scatter(x=df['Timestamp'], y=pd.to_numeric(df[col], errors='coerce'),
@@ -51,6 +56,7 @@ def update_graph_live(n):
     fig_cpu.update_layout(plot_bgcolor='#3c3c3c', paper_bgcolor='#1e1e1e', font_color='white',
                           title='Per-Core CPU Usage (Stacked)', yaxis_title='Usage (%)', margin=dict(l=40, r=40, t=40, b=40))
 
+    # 2. Overlay Thermal Behavior and Fan RPM
     fig_temp_fan = go.Figure()
     if 'CPU_Temp' in df.columns:
         fig_temp_fan.add_trace(go.Scatter(x=df['Timestamp'], y=pd.to_numeric(df['CPU_Temp'], errors='coerce'),
@@ -67,6 +73,7 @@ def update_graph_live(n):
         margin=dict(l=40, r=40, t=40, b=40)
     )
 
+    # 3. Handle Alerting for TEMP > 80C
     latest = df.iloc[-1]
     temp_val = pd.to_numeric(latest.get('CPU_Temp', 0), errors='coerce')
     live_text = f"Latest: Total CPU: {latest.get('CPU_Total', 'N/A')}% | Temp: {temp_val}°C | Fan: {latest.get('Fan_RPM', 'N/A')} RPM"
@@ -76,15 +83,13 @@ def update_graph_live(n):
         alert_style = {'padding': '15px', 'textAlign': 'center', 'fontWeight': 'bold', 'fontSize': '20px', 'backgroundColor': 'red', 'color': 'white', 'display': 'block'}
         alert_text = f"🚨 WARNING: High Temperature Detected ({temp_val}°C) 🚨"
 
-    spike_events = df.dropna(subset=['Top_Process'])[df['Top_Process'] != 'N/A']
+    # Event table for spikes
+    spike_events = df.dropna(subset=['Top_Process'])
     table_header = [html.Tr([html.Th('Timestamp'), html.Th('CPU Total (%)'), html.Th('Top Process')])]
     
-    if not spike_events.empty:
-        table_rows = [html.Tr([html.Td(row['Timestamp'].strftime('%Y-%m-%d %H:%M:%S')),
-                               html.Td(str(row.get('CPU_Total', ''))),
-                               html.Td(str(row['Top_Process']))]) for _, row in spike_events.tail(10).iterrows()]
-    else:
-        table_rows = [html.Tr([html.Td('No spikes recorded.', colSpan=3, style={'textAlign': 'center'})])]
+    table_rows = [html.Tr([html.Td(row['Timestamp'].strftime('%Y-%m-%d %H:%M:%S')),
+                           html.Td(str(row.get('CPU_Total', ''))),
+                           html.Td(str(row['Top_Process']))]) for _, row in spike_events.tail(10).iterrows()]
 
     return fig_cpu, fig_temp_fan, live_text, table_header + table_rows, alert_style, alert_text
 
