@@ -6,7 +6,7 @@ import time
 from datetime import datetime
 
 fig, (ax1, ax2) = plt.subplots(2, 1, sharex=True, figsize=(10, 8))
-fig.suptitle('Ollama Resource Monitor', fontsize=16)
+fig.suptitle('Real-Time Resource Monitor', fontsize=16)
 
 # --- Styling ---
 plt.style.use('dark_background')

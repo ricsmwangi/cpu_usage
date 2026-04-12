@@ -1,6 +1,6 @@
-# Ollama Resource Monitor
+# System Resource Monitor
 
-A comprehensive resource monitoring solution for tracking CPU usage and temperature during Ollama model inference. This project includes a lightweight C-based monitor and Python-based visualization tools.
+A comprehensive resource monitoring solution for tracking CPU usage and temperature during System model inference. This project includes a lightweight C-based monitor and Python-based visualization tools.
 
 ## Components
 

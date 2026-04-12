@@ -7,11 +7,11 @@ from datetime import datetime
 import os
 
 app = dash.Dash(__name__, external_stylesheets=['https://codepen.io/chriddyp/pen/bWLwgP.css'])
-app.title = "Ollama Advanced Resource Monitor"
+app.title = "Advanced Real-Time Resource Monitor"
 
 app.layout = html.Div(style={'backgroundColor': '#1e1e1e', 'color': 'white'}, children=[
     html.Div(id='alert-banner', style={'display': 'none'}),
-    html.H1('Ollama Real-Time Advanced Monitor', style={'textAlign': 'center', 'padding': '20px'}),
+    html.H1('Real-Time System Monitor', style={'textAlign': 'center', 'padding': '20px'}),
     html.Div(id='live-update-text', style={'textAlign': 'center', 'padding': '10px'}),
     
     html.Div([
