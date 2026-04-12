@@ -45,9 +45,12 @@ sudo sensors-detect
 
 ### Python Dependencies
 
-Install Python packages:
+Create a virtual environment and install packages:
 
 ```bash
+python -m venv venv
+source venv/bin/activate  # On Linux/Mac
+# venv\Scripts\activate   # On Windows
 pip install -r requirements.txt
 ```
 
