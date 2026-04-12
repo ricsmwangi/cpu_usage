@@ -1,0 +1,39 @@
+# Log files
+ollama_monitor_log.txt
+*.log
+
+# Compiled binaries
+ollama_monitor
+*.o
+*.out
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.venv
+*.egg-info/
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Graph exports
+ollama_monitor_graph_*.png
+
+# Claude Code
+.claude/
