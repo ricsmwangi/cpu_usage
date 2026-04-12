@@ -37,7 +37,7 @@ app.layout = html.Div(style={'backgroundColor': '#1e1e1e', 'color': 'white'}, ch
 )
 def update_graph_live(n):
     try:
-        df = pd.read_csv('ollama_monitor_log.txt', on_bad_lines='skip')
+        df = pd.read_csv('system_monitor_log.txt', on_bad_lines='skip')
         df['Timestamp'] = pd.to_datetime(df['Timestamp'], errors='coerce')
         df.dropna(subset=['Timestamp'], inplace=True)
     except Exception as e:

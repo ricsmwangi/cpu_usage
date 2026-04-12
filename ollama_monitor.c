@@ -168,7 +168,7 @@ int main() {
     get_all_cpu_stats(&prev_stats);
     get_all_cpu_stats(&curr_stats); // Call twice to populate prev/curr
 
-    log_file = fopen("ollama_monitor_log.txt", "a");
+    log_file = fopen("system_monitor_log.txt", "a");
     if (log_file == NULL) {
         perror("Failed to open log file");
         return 1;
