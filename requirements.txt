@@ -1,4 +1,21 @@
-pandas
-matplotlib
-dash
-plotly
+# =============================================================================
+# Python Dependencies for Ollama Monitor Project
+# =============================================================================
+# Install with: pip install -r requirements.txt
+# =============================================================================
+
+# Data processing
+pandas>=2.0.0
+
+# Visualization
+matplotlib>=3.7.0
+plotly>=5.14.0
+
+# Web dashboard
+dash>=2.9.0
+
+# Optional: For enhanced Jupyter integration
+# jupyterlab>=4.0.0
+
+# Optional: For numpy support in data processing
+numpy>=1.24.0

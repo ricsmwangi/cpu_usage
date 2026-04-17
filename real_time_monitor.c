@@ -1,3 +1,31 @@
+/*
+ * =============================================================================
+ * Real-Time System Resource Monitor
+ * =============================================================================
+ *
+ * PURPOSE:
+ *   A comprehensive C-based system monitor that tracks CPU usage (total and
+ *   per-core), CPU temperature, fan RPM, and identifies top processes during
+ *   CPU spikes. Data is logged to CSV for correlation with other monitoring tools.
+ *
+ * FEATURES:
+ *   - Total CPU usage percentage
+ *   - Per-core CPU usage breakdown (up to MAX_CORES)
+ *   - CPU temperature from hwmon sensors
+ *   - Fan RPM from hwmon sensors
+ *   - Top process identification during CPU spikes
+ *   - CSV logging for integration with dashboards
+ *
+ * USAGE:
+ *   ./real_time_monitor
+ *
+ * OUTPUT:
+ *   - Console: Real-time summary (Total CPU, Temp, Fan RPM, Core 0)
+ *   - CSV: system_monitor_log.txt
+ *
+ * =============================================================================
+ */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,12 +36,29 @@
 #include <time.h>
 #include <ctype.h>
 
-#define CPU_SPIKE_THRESHOLD 50.0 // Spike if CPU usage is over 50%
-#define MAX_CORES 128
+/* =============================================================================
+ * Configuration Constants - Modify these to tune behavior
+ * ============================================================================= */
+#define CPU_SPIKE_THRESHOLD 10.0      /* Trigger process tracking above this % */
+#define MAX_CORES 128                  /* Maximum CPU cores to track */
+#define LOG_INTERVAL_SEC 2             /* Seconds between log entries */
+#define LOG_FILENAME "system_monitor_log.txt"
 
 FILE *log_file = NULL;
 
-// Generic function to find a hwmon file (for temp or fan)
+/* =============================================================================
+ * Hardware Monitoring Functions
+ * ============================================================================= */
+
+/**
+ * Find a hardware monitor file by prefix and suffix pattern.
+ * Searches /sys/class/hwmon for files matching the pattern.
+ *
+ * @param prefix  File prefix to search for (e.g., "temp", "fan")
+ * @param suffix  File suffix to match (e.g., "_input")
+ * @return        Allocated string with full path, or NULL if not found
+ *                Caller is responsible for freeing the returned string
+ */
 char* find_hwmon_file(const char* prefix, const char* suffix) {
     DIR *dir;
     struct dirent *entry;
@@ -58,7 +103,12 @@ char* find_hwmon_file(const char* prefix, const char* suffix) {
     return NULL;
 }
 
-// Read a value from a sysfs file (like temp, fan speed)
+/**
+ * Read a numeric value from a sysfs file.
+ *
+ * @param file_path  Path to the sysfs file
+ * @return           Numeric value, or -1 on error
+ */
 long read_sysfs_value(const char* file_path) {
     if (file_path == NULL) return -1;
     FILE *fp = fopen(file_path, "r");
@@ -73,18 +123,40 @@ long read_sysfs_value(const char* file_path) {
 }
 
 
+/* =============================================================================
+ * CPU Statistics Structures and Functions
+ * ============================================================================= */
+
+/**
+ * CPU statistics for a single CPU (total or core)
+ * Values are cumulative counters from /proc/stat
+ */
 typedef struct {
-    unsigned long long user, nice, system, idle, iowait, irq, softirq, steal;
+    unsigned long long user;
+    unsigned long long nice;
+    unsigned long long system;
+    unsigned long long idle;
+    unsigned long long iowait;
+    unsigned long long irq;
+    unsigned long long softirq;
+    unsigned long long steal;
 } CpuStats;
 
-// Structure to hold all CPU stats (total + per-core)
+/**
+ * Structure to hold all CPU stats (total + per-core)
+ */
 typedef struct {
-    CpuStats total_stats;
-    CpuStats core_stats[MAX_CORES];
-    int num_cores;
+    CpuStats total_stats;      /* Aggregate across all cores */
+    CpuStats core_stats[MAX_CORES];  /* Per-core breakdown */
+    int num_cores;             /* Actual number of cores detected */
 } AllCpuStats;
 
-// Get total and per-core CPU stats
+/**
+ * Read CPU statistics from /proc/stat
+ * Populates both total and per-core statistics
+ *
+ * @param stats  Pointer to AllCpuStats structure to populate
+ */
 void get_all_cpu_stats(AllCpuStats *stats) {
     FILE *fp = fopen("/proc/stat", "r");
     if (fp == NULL) {
@@ -119,6 +191,14 @@ void get_all_cpu_stats(AllCpuStats *stats) {
     fclose(fp);
 }
 
+/**
+ * Calculate CPU usage percentage between two stat samples.
+ * Uses the standard formula: (total_delta - idle_delta) / total_delta * 100
+ *
+ * @param prev  Previous CPU statistics
+ * @param curr  Current CPU statistics
+ * @return      CPU usage percentage (0.0 - 100.0)
+ */
 float calculate_cpu_usage(const CpuStats *prev, const CpuStats *curr) {
     unsigned long long prev_idle = prev->idle + prev->iowait;
     unsigned long long curr_idle = curr->idle + curr->iowait;
@@ -137,27 +217,40 @@ float calculate_cpu_usage(const CpuStats *prev, const CpuStats *curr) {
 }
 
 
+/**
+ * Signal handler for graceful shutdown (Ctrl+C)
+ */
 void handle_sigint(int sig) {
-    printf("\nCaught signal %d. Closing log file and exiting.\n", sig);
+    (void)sig;  /* Suppress unused parameter warning */
+    printf("\nCaught interrupt signal. Closing log file and exiting.\n");
     if (log_file) {
         fclose(log_file);
     }
     exit(0);
 }
 
-// (get_top_process function would be here, but it's complex and unchanged, so omitting for brevity)
-// For this example, we'll just mock it to keep the focus on the new features.
+/* =============================================================================
+ * Process Monitoring Functions
+ * ============================================================================= */
+
+/**
+ * Get the name and CPU usage of the top CPU-consuming process.
+ * Only called when total CPU exceeds CPU_SPIKE_THRESHOLD.
+ *
+ * @param top_process_name  Buffer to store process name
+ * @param buffer_size       Size of the buffer
+ */
 void get_top_process(char* top_process_name, int buffer_size) {
     FILE *fp;
     char line[256];
-    
-    // Check if total CPU is actually spiking by caller, but here we just get the top cpu consumer
+
+    /* Use ps to get the process with highest CPU usage */
     fp = popen("ps -eo pcpu,comm --no-headers --sort=-pcpu | head -n 1", "r");
     if (fp == NULL) {
         snprintf(top_process_name, buffer_size, "N/A");
         return;
     }
-    
+
     if (fgets(line, sizeof(line), fp) != NULL) {
         float pcpu;
         char comm[256];
@@ -169,31 +262,54 @@ void get_top_process(char* top_process_name, int buffer_size) {
     } else {
         snprintf(top_process_name, buffer_size, "N/A");
     }
-    
+
     pclose(fp);
 }
 
 
-int main() {
+/* =============================================================================
+ * Main Entry Point
+ * ============================================================================= */
+int main(void) {
     AllCpuStats prev_stats, curr_stats;
     float core_usages[MAX_CORES];
+    char *temp_file = NULL;
+    char *fan_file = NULL;
 
+    /* Register signal handler for graceful shutdown */
     signal(SIGINT, handle_sigint);
 
-    // Find sensor files
-    char* temp_file = find_hwmon_file("temp", "_input");
-    char* fan_file = find_hwmon_file("fan", "_input");
+    /* Find hardware sensor files */
+    printf("Initializing hardware sensors...\n");
+    temp_file = find_hwmon_file("temp", "_input");
+    fan_file = find_hwmon_file("fan", "_input");
 
-    // Initial stat collection to get number of cores
+    if (temp_file) {
+        printf("  Temperature sensor: %s\n", temp_file);
+    } else {
+        printf("  Warning: No temperature sensor found\n");
+    }
+
+    if (fan_file) {
+        printf("  Fan sensor: %s\n", fan_file);
+    } else {
+        printf("  Warning: No fan speed sensor found\n");
+    }
+
+    /* Initial CPU stat collection */
     get_all_cpu_stats(&prev_stats);
-    get_all_cpu_stats(&curr_stats); // Call twice to populate prev/curr
+    get_all_cpu_stats(&curr_stats);  /* Call twice to establish baseline */
 
-    log_file = fopen("system_monitor_log.txt", "a");
+    /* Open log file */
+    log_file = fopen(LOG_FILENAME, "a");
     if (log_file == NULL) {
         perror("Failed to open log file");
+        free(temp_file);
+        free(fan_file);
         return 1;
     }
-    
+
+    /* Write CSV header if file is empty */
     fseek(log_file, 0, SEEK_END);
     if (ftell(log_file) == 0) {
         fprintf(log_file, "Timestamp,CPU_Total,CPU_Temp,Fan_RPM,Top_Process");
@@ -203,35 +319,46 @@ int main() {
         fprintf(log_file, "\n");
     }
 
-    printf("Starting advanced resource monitor... (Cores: %d) (Press Ctrl+C to stop)\n", curr_stats.num_cores);
+    printf("\n");
+    printf("==============================================\n");
+    printf("  Real-Time System Monitor Started\n");
+    printf("==============================================\n");
+    printf("Monitoring %d CPU core(s)\n", curr_stats.num_cores);
+    printf("Logging to: %s\n", LOG_FILENAME);
+    printf("Press Ctrl+C to stop\n");
+    printf("==============================================\n\n");
 
+    /* Main monitoring loop */
     while (1) {
-        sleep(2);
+        sleep(LOG_INTERVAL_SEC);
+
+        /* Update CPU statistics */
         prev_stats = curr_stats;
         get_all_cpu_stats(&curr_stats);
 
-        // Calculate usages
+        /* Calculate CPU usage percentages */
         float total_cpu_usage = calculate_cpu_usage(&prev_stats.total_stats, &curr_stats.total_stats);
         for (int i = 0; i < curr_stats.num_cores; i++) {
             core_usages[i] = calculate_cpu_usage(&prev_stats.core_stats[i], &curr_stats.core_stats[i]);
         }
-        
-        // Get sensor data
+
+        /* Read hardware sensors */
         long temp_val = read_sysfs_value(temp_file);
         float temperature = (temp_val != -1) ? (float)temp_val / 1000.0 : -1.0;
         long fan_rpm = read_sysfs_value(fan_file);
 
+        /* Identify top process only during CPU spikes */
         char top_process[256] = "N/A";
         if (total_cpu_usage > CPU_SPIKE_THRESHOLD) {
             get_top_process(top_process, sizeof(top_process));
         }
 
-        // Get timestamp
+        /* Generate timestamp */
         time_t now = time(NULL);
         char time_str[30];
         strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", localtime(&now));
 
-        // Log to file
+        /* Write CSV log entry */
         fprintf(log_file, "%s,%.2f,%.2f,%ld,%s", time_str, total_cpu_usage, temperature, fan_rpm, top_process);
         for (int i = 0; i < curr_stats.num_cores; i++) {
             fprintf(log_file, ",%.2f", core_usages[i]);
@@ -239,14 +366,39 @@ int main() {
         fprintf(log_file, "\n");
         fflush(log_file);
 
-        // Print to console (a simplified version)
-        printf("\rTotal CPU: %5.2f%% | Temp: %5.2f°C | Fan: %4ld RPM | Core 0: %5.2f%%", 
+        /* Update console display */
+        printf("\rTotal CPU: %5.2f%% | Temp: %5.2f°C | Fan: %4ld RPM | Core 0: %5.2f%%",
                total_cpu_usage, temperature, fan_rpm, core_usages[0]);
         fflush(stdout);
     }
 
+    /* Cleanup (unreachable in normal operation, but good practice) */
     free(temp_file);
     free(fan_file);
     fclose(log_file);
     return 0;
 }
+
+/*
+ * =============================================================================
+ * COMPILATION AND USAGE
+ * =============================================================================
+ *
+ * Compile:
+ *   gcc -o real_time_monitor real_time_monitor.c -O2
+ *
+ * Run:
+ *   ./real_time_monitor
+ *
+ * Output:
+ *   - Console: Real-time CPU, temperature, and fan readings
+ *   - CSV File: system_monitor_log.txt
+ *
+ * Configuration:
+ *   Edit the constants at the top of this file:
+ *   - CPU_SPIKE_THRESHOLD: CPU % above which to log top process
+ *   - MAX_CORES: Maximum number of CPU cores to track
+ *   - LOG_INTERVAL_SEC: Seconds between log entries
+ *
+ * =============================================================================
+ */
